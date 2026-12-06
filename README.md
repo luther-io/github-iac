@@ -1,38 +1,39 @@
 # luther-io GitHub settings
 
-`github.ts` reconciles repository settings for [luther-io](https://github.com/luther-io). It discovers existing and newly created repositories on each run and compares their settings directly with GitHub. There are no state files.
+`github.ts` reconciles the GitHub settings for [luther-io](https://github.com/luther-io) with [`baseline.json`](baseline.json). Each run compares the file directly with GitHub. There are no state files.
 
 ## Baseline
 
-- Enable Dependabot alerts. Disable Dependabot security update PRs to match the [shared Renovate policy](https://github.com/luther-io/renovate-config). Repositories without Renovate get alerts only. The plan reports existing `.github/dependabot.yml` files; remove them in the source repository if migrating version-update PRs to Renovate.
-- Delete head branches after PR merges.
-- On the default branch, require signed commits and a pull request with zero approval requirements. Block force-pushes and branch deletion. Existing rulesets and classic branch protections stay in place and can be stricter.
+All rules live in [`baseline.json`](baseline.json). To reuse this for another organization, change `organization` and the names in that file.
 
-GitHub Free only supports branch rulesets on public repositories. Forks skip per-repository branch rulesets to allow upstream syncing. Empty repositories without an inherited ruleset get branch protection on the next run after their first commit. Archived and disabled repositories are skipped.
+- `ruleset.definition` is an organization ruleset in [GitHub's own format](https://docs.github.com/en/rest/orgs/rules). On the default branch of every repository it requires signed commits and a pull request with zero approvals, and blocks force-pushes and branch deletion. Merge commits and squash merges are allowed; rebase merges are not, because GitHub cannot sign them.
+- `ruleset.excludeForks` excludes forks from the ruleset so they can sync upstream. The list of forks is recomputed on every run.
+- `securityConfiguration.definition` is an organization [security configuration](https://docs.github.com/en/rest/code-security/configurations). It enables Dependabot alerts, secret scanning and push protection, and disables Dependabot security update PRs to match the [shared Renovate policy](https://github.com/luther-io/renovate-config). It is attached to every active repository and made the default for new ones. Secret scanning is free on public repositories; on a private repository it is the paid Secret Protection add-on. Features set to `not_set` are left as each repository has them.
+- `repositorySettings` are fields of the [repository update API](https://docs.github.com/en/rest/repos/repos#update-a-repository), applied to every active repository: delete head branches after merging, disallow rebase merging, and turn off wikis, discussions and projects.
 
-## Automatic sync on GitHub Free or Team
+Rulesets and branch protections that are not named in the file stay in place and can be stricter. Archived and disabled repositories are skipped. The plan reports existing `.github/dependabot.yml` files; remove them in the source repository if migrating version-update PRs to Renovate.
 
-1. Put this directory in a private repository in `luther-io` with the [sync workflow](.github/workflows/reconcile.yml) on its default branch.
-2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) owned by `luther-io` with **All repositories** access and repository permissions **Administration: Read and write** and **Contents: Read-only**. Add it as the `IAC_REPO_TOKEN` Actions secret in the private IaC repository.
-3. In Actions, run **Reconcile repository settings** with **Apply changes** unchecked to preview. Set the repository Actions variable `IAC_AUTO_APPLY` to `true` when ready. The workflow then applies the baseline hourly, including to newly created or transferred repositories. It can also be dispatched for one repo.
+Organization rulesets cover private repositories on GitHub Team and above. On GitHub Free they are not available.
 
-On Free, new public repos get branch protection on the next successful sync after the first commit. Private repos still get the other settings.
+## Automatic sync
 
-## Native defaults for new repositories
+1. Put this directory in a repository in `luther-io` with the [sync workflow](.github/workflows/reconcile.yml) on its default branch. GitHub disables scheduled workflows in a public repository after 60 days without repository activity; re-enable the workflow in Actions if that happens.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) owned by `luther-io` with **All repositories** access, organization permission **Administration: Read and write**, and repository permissions **Administration: Read and write** and **Contents: Read-only**. Add it as the `IAC_REPO_TOKEN` Actions secret in the IaC repository.
+3. In Actions, run **Reconcile repository settings** with **Apply changes** unchecked to preview. Set the repository Actions variable `IAC_AUTO_APPLY` to `true` when ready. The workflow then applies the baseline hourly. It can also be dispatched for one repo.
 
-**Branch protection on Team:** Run `node github.ts org-ruleset > org-ruleset.json` and import it once under **Organization Settings → Repository → Rulesets**. The file targets the default branch in all repositories, with current forks excluded by name. Add later forks to the exclusions if they need to sync upstream. GitHub automatically applies the active ruleset to new public and private repos. The sync detects the inherited ruleset and skips managing a duplicate. Previously created repo-level rulesets still apply until removed.
-
-**Dependabot on any plan:** In [organization security configurations](https://github.com/organizations/luther-io/settings/security/configurations), make a configuration the default for all new repos with dependency graph and Dependabot alerts enabled and Dependabot security updates disabled. This covers repositories at creation; the sync still handles transferred repositories and merged-branch cleanup.
+New repositories get the ruleset and the security configuration from GitHub as soon as they are created. The repository settings follow on the next sync.
 
 ## Run locally
 
-Use Node.js 24+ and `gh` logged in as an administrator of the repositories.
+Use Node.js 24+ and `gh` logged in as an organization owner. The token needs the `admin:org` scope: `gh auth refresh -h github.com -s admin:org`.
 
 ```sh
 node github.ts plan                   # review all changes
-node github.ts plan renovate-config   # review a single repo
-node github.ts apply renovate-config  # pilot one repo
-node github.ts apply                  # reconcile all repos
+node github.ts plan renovate-config   # review one repo's settings
+node github.ts apply renovate-config  # pilot one repo's settings
+node github.ts apply                  # reconcile the organization and all repos
 ```
+
+Naming a repository reconciles only its `repositorySettings`; the organization ruleset and security configuration are skipped.
 
 Avoid running a local `apply` while GitHub Actions is applying the baseline. If a write fails, run `plan` again to see what remains.
