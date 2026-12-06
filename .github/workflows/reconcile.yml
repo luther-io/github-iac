@@ -1,0 +1,51 @@
+name: Reconcile repository settings
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply changes (unchecked previews only)
+        type: boolean
+        default: false
+      repository:
+        description: Repository name (blank for all)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-settings
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: >-
+      github.repository_owner == 'luther-io' &&
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'workflow_dispatch' || vars.IAC_AUTO_APPLY == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Reconcile with GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.IAC_REPO_TOKEN }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.apply) && 'apply' || 'plan' }}
+          REPOSITORY: ${{ inputs.repository }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the IAC_REPO_TOKEN repository Actions secret."
+            exit 1
+          fi
+          node github.ts "$MODE" "$REPOSITORY"
