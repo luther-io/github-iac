@@ -19,7 +19,7 @@ Organization rulesets cover private repositories on GitHub Team and above. On Gi
 
 1. Put this directory in a repository in `luther-io` with the [sync workflow](.github/workflows/reconcile.yml) on its default branch. GitHub disables scheduled workflows in a public repository after 60 days without repository activity; re-enable the workflow in Actions if that happens.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) owned by `luther-io` with **All repositories** access, organization permission **Administration: Read and write**, and repository permissions **Administration: Read and write** and **Contents: Read-only**. Add it as the `IAC_REPO_TOKEN` Actions secret in the IaC repository.
-3. In Actions, run **Reconcile repository settings** with **Apply changes** unchecked to preview. Set the repository Actions variable `IAC_AUTO_APPLY` to `true` when ready. The workflow then applies the baseline hourly. It can also be dispatched for one repo.
+3. In Actions, run **Apply organization settings** with **Apply changes** unchecked to preview. Set the repository Actions variable `IAC_AUTO_APPLY` to `true` when ready. The workflow then applies the baseline hourly. It can also be dispatched for one repo.
 
 New repositories get the ruleset and the security configuration from GitHub as soon as they are created. The repository settings follow on the next sync.
 

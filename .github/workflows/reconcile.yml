@@ -1,4 +1,4 @@
-name: Reconcile repository settings
+name: Apply organization settings
 
 on:
   schedule:
