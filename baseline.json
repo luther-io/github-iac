@@ -25,6 +25,10 @@
             "required_review_thread_resolution": false,
             "allowed_merge_methods": ["merge", "squash"]
           }
+        },
+        {
+          "type": "copilot_code_review",
+          "parameters": { "review_draft_pull_requests": true, "review_on_push": true }
         }
       ]
     }
